@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="es">
+<head> 
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Posadas 2025 — Métricas, Calendario y Mapa (Pro) + Login + Menú</title>
+
+<!-- Tailwind + Libs -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+
+<!-- Leaflet core -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Leaflet markercluster -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<!-- Leaflet heatmap -->
+<script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+<!-- Turf.js (convex hull) -->
+<script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
+
+<!-- Export: SheetJS + jsPDF -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@700&family=Inter:wght@400;600;700&display=swap');
+  :root{--bd:#e5e7eb}
+  body{font-family:'Inter',sans-serif;background:#f0f4f8;color:#111827}
+  h1{font-family:'Poppins',sans-serif}
+  .header-band{background:#003366}
+  .kpi-card-new{transition:.2s;border:1px solid #DFE4EA;border-radius:14px;box-shadow:0 2px 4px rgba(0,0,0,.05);padding:14px}
+  .kpi-card-new:hover{box-shadow:0 4px 8px rgba(0,0,0,.1)}
+  .kpi-border-left{border-left-width:4px}
+  .leader-pill{cursor:pointer;transition:.2s;box-shadow:0 2px 4px rgba(0,0,0,.1);border:3px solid transparent}
+  .leader-pill:hover{opacity:.9}
+  .leader-pill.active{border:3px solid #003366;transform:scale(1.05);box-shadow:0 6px 12px rgba(0,0,0,.2)}
+  .table-container{max-height:500px;overflow-y:auto}
+  .sticky-header th{position:sticky;top:0;background:#e2e8f0;z-index:10}
+  #calendar{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:12px}
+  .cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;border-bottom:1px solid #E5E7EB;padding-bottom:10px}
+  .nav-btn{border:1px solid #d1d5db;background:#fff;border-radius:10px;padding:8px 10px;cursor:pointer}
+  .nav-long{padding:8px 12px;border-radius:999px;border:1px solid #d1d5db;background:#fff}
+  .fc .fc-toolbar.fc-header-toolbar{display:none}
+  .fc .fc-daygrid-day-frame{padding:8px}
+  .fc .fc-daygrid-event{border-radius:8px;padding:1px 2px;border-left:4px solid transparent}
+  .fc .fc-event-main-frame{font-size:10.5px;line-height:1.15}
+  .fc .fc-daygrid-event .fc-event-time{display:none}
+  .drawer-back{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:80}
+  .drawer{position:fixed;top:0;right:0;height:100%;width:min(520px,92vw);background:#fff;border-left:1px solid #e5e7eb;box-shadow:-8px 0 24px rgba(0,0,0,.15);transform:translateX(100%);transition:transform .25s;z-index:90;display:flex;flex-direction:column}
+  .drawer.open{transform:translateX(0)}
+  .drawer .hd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #e5e7eb}
+  .drawer .bd{padding:14px 16px;overflow:auto}
+  .btn{padding:8px 10px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;cursor:pointer}
+  #mapWrap{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:12px}
+  #map{height:560px;border-radius:10px}
+  .map-controls{display:flex;flex-wrap:wrap;gap:8px}
+  .pill{padding:6px 10px;border:1px solid #d1d5db;border-radius:999px;background:#fff;font-weight:600;cursor:pointer}
+  .pill.active{background:#eef2ff;border-color:#c7d2fe}
+  .progress-wrap{display:flex;align-items:center;gap:14px;width:100%}
+  .progress-outer{width:100%;height:18px;background:#e5e7eb;border-radius:999px;overflow:hidden}
+  .progress-inner{height:100%;width:0%;background:#4f46e5;transition:width .25s ease}
+
+  /* ==== LOGIN (overlay) ==== */
+  #authGate{
+    position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background: radial-gradient(1200px 600px at 50% -10%, #0b2a5a 0%, #00142e 50%, #000814 100%);
+    z-index:9999;
+  }
+  .auth-card{
+    width:min(420px, 92vw);
+    background:linear-gradient(180deg, rgba(255,255,255,.96), rgba(255,255,255,.90));
+    border-radius:18px; box-shadow:0 20px 60px rgba(0,0,0,.35); border:1px solid #0b2a5a20;
+    padding:22px;
+  }
+  .auth-title{font-family:'Poppins',sans-serif; letter-spacing:.5px}
+  .auth-hint{font-size:12px}
+  .auth-lock{filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+  .auth-input{border-radius:12px}
+  .auth-error{display:none}
+  .lockout{display:none}
+
+  /* ==== MENU LATERAL ==== */
+  .side-overlay{position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; z-index:95;}
+  .side-overlay.show{display:block;}
+  .side-drawer{
+    position:fixed; top:0; left:0; height:100%; width:min(320px, 92vw);
+    background:#ffffff; border-right:1px solid #e5e7eb; box-shadow:8px 0 20px rgba(0,0,0,.25);
+    transform:translateX(-100%); transition:transform .25s ease; z-index:96; overflow-y:auto;
+  }
+  .side-drawer.show{ transform:translateX(0); }
+  .menu-group-title{font-size:.75rem; letter-spacing:.08em; color:#6b7280}
+  .menu-link{display:flex; align-items:center; gap:.6rem; padding:.6rem .85rem; border-radius:.6rem; cursor:pointer; font-weight:600; color:#1f2937;}
+  .menu-link:hover{ background:#f3f4f6; }
+  .menu-link.active{ background:#eef2ff; color:#1d4ed8;}
+  .menu-divider{ height:1px; background:#e5e7eb; margin:.5rem .5rem; }
+  .brand-chip{display:flex; align-items:center; gap:.6rem; padding:1rem .85rem; border-bottom:1px solid #e5e7eb;}
+  .if-wrap{ height: calc(100vh - 140px); }
+
+  /* ===== MODAL (Ver detalles) ===== */
+  .modal-overlay{position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); z-index: 120;}
+  .modal-overlay.show{display:flex;}
+  .modal-content{width: min(720px, 94vw); max-height: 86vh; overflow: auto; background:#fff; border:1px solid #e5e7eb; border-radius:14px; box-shadow:0 20px 50px rgba(0,0,0,.35); padding:16px;}
+  .modal-iframe{width:100%; height:70vh; border:0; border-radius:12px; background:#f3f4f6;}
+</style>
+</head>
+
+<body>
+<!-- ========= LOGIN OVERLAY ========= -->
+<div id="authGate">
+  <div class="auth-card">
+    <div class="flex items-center gap-3 mb-3">
+      <div class="h-10 w-10 rounded-full bg-[#003366] flex items-center justify-center">
+        <svg class="w-6 h-6 text-white auth-lock" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 11c1.657 0 3 1.567 3 3.5S13.657 18 12 18s-3-1.567-3-3.5S10.343 11 12 11z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8V7a5 5 0 10-10 0v1M5 8h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2v-8a2 2 0 012-2z"/>
+        </svg>
+      </div>
+      <div>
+        <h2 class="text-xl font-extrabold text-gray-900 auth-title">Posadas 2025 — Acceso</h2>
+        <p class="text-xs text-gray-600">Ingresa con usuario y contraseña asignados.</p>
+      </div>
+    </div>
+    <div id="authError" class="auth-error bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2 mb-3 text-sm">Credenciales incorrectas.</div>
+    <div id="authLockout" class="lockout bg-yellow-50 border border-yellow-300 text-yellow-800 rounded-lg px-3 py-2 mb-3 text-sm">
+      Demasiados intentos. Espera <span id="lockCountdown">60</span>s e inténtalo de nuevo.
+    </div>
+    <form id="authForm" class="space-y-3">
+      <div>
+        <label class="text-xs font-semibold text-gray-700">Usuario</label>
+        <input id="authUser" type="text" autocomplete="username" class="auth-input w-full px-3 py-2 border border-gray-300 focus:border-blue-500 focus:ring-blue-500 outline-none" required>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-gray-700">Contraseña</label>
+        <input id="authPass" type="password" autocomplete="current-password" class="auth-input w-full px-3 py-2 border border-gray-300 focus:border-blue-500 focus:ring-blue-500 outline-none" required>
+      </div>
+      <button id="authBtn" type="submit" class="w-full py-2 rounded-xl bg-[#003366] text-white font-semibold hover:opacity-95">Entrar</button>
+      <p class="auth-hint text-gray-500">⚠️ Acceso restringido. No compartas tus credenciales.</p>
+    </form>
+  </div>
+</div>
+
+<!-- ========= OVERLAY Y MENÚ LATERAL ========= -->
+<div id="sideOverlay" class="side-overlay"></div>
+<aside id="sideDrawer" class="side-drawer">
+  <div class="brand-chip">
+    <div class="h-10 w-10 rounded-full bg-[#003366] flex items-center justify-center text-white font-bold">CC</div>
+    <div>
+      <div class="text-sm font-extrabold">Cuenta Conmigo</div>
+      <div class="text-xs text-gray-500">Panel Principal</div>
+    </div>
+  </div>
+
+  <!-- GRUPO CON RESTRICCIÓN DE ACCESO -->
+  <div id="menuDAT" class="px-3 pt-3 pb-2">
+    <div class="menu-group-title mb-2">DIRECCIÓN DE ACCIÓN TERRITORIAL</div>
+    <div class="space-y-1">
+      <div class="menu-link" data-url="https://Varela13-sourc.github.io/tinacos-dashboard/">
+        <span>🛢️</span><span>Tinacos</span>
+      </div>
+      <div class="menu-link" data-url="https://varela13-sourc.github.io/Dashboard-Auditoria/">
+        <span>📝</span><span>Auditoría (Chalecos)</span>
+      </div>
+      <div class="menu-link" data-url="https://varela13-sourc.github.io/colchonesbueno/">
+        <span>🛏️</span><span>Colchones</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="menu-divider"></div>
+
+  <div class="px-3 pt-2 pb-6">
+    <div class="menu-group-title mb-2">ADMINISTRATIVO</div>
+    <div class="space-y-1">
+      <div class="menu-link active" data-section="posadas">
+        <span>🎄</span><span>Posadas 2025</span>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- ========= APP (se muestra tras login) ========= -->
+<div id="app" class="hidden">
+  <!-- BANDA SUPERIOR -->
+  <header class="header-band py-4 shadow-xl">
+    <div class="max-w-7xl mx-auto px-4 md:px-8 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <!-- HAMBURGER -->
+        <button id="btnMenu" title="Menú" class="md:hidden inline-flex items-center justify-center text-white/90 hover:text-white focus:outline-none">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <div class="hidden md:block">
+          <button id="btnMenuDesktop" title="Menú" class="inline-flex items-center justify-center text-white/90 hover:text-white focus:outline-none mr-3">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+        </div>
+        <div class="h-10 w-10 rounded-full border-2 border-white bg-white flex items-center justify-center">
+          <svg class="w-6 h-6 text-[#003366]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+          </svg>
+        </div>
+        <h1 id="headerTitle" class="text-2xl md:text-3xl font-bold text-white uppercase tracking-wider">Posadas 2025</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="sessionUser" class="text-white/80 text-sm"></span>
+        <button id="btnLogout" class="px-3 py-1 rounded-lg bg-white text-[#003366] font-semibold">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======= SECCIONES ======= -->
+  <!-- Sección IFRAME para dashboards externos -->
+  <section id="section-iframe" class="hidden">
+    <div class="max-w-7xl mx-auto p-4 md:p-8">
+      <div class="bg-white rounded-xl border border-gray-200 shadow p-3">
+        <div class="flex items-center justify-between mb-2">
+          <h2 id="iframeTitle" class="text-xl font-bold text-gray-800">Cargando…</h2>
+          <button id="btnOpenExternal" class="text-blue-600 underline text-sm" type="button">Abrir en pestaña nueva</button>
+        </div>
+        <div class="if-wrap">
+          <iframe id="extFrame" src="about:blank" style="width:100%; height:100%; border:0; border-radius:.75rem; background:#f9fafb;"></iframe>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======= SECCIÓN POSADAS ======= -->
+  <section id="section-posadas">
+    <div class="max-w-7xl mx-auto p-4 md:p-8">
+      <p class="text-sm text-gray-600 mb-6" id="last-updated">Cargando datos de Solicitudes...</p>
+
+      <!-- Estados -->
+      <div id="loading" class="bg-blue-100 border-l-4 border-blue-500 text-blue-700 p-4 rounded-lg shadow-md hidden"><p class="font-bold">Cargando...</p><p>Obteniendo la información de Google Sheets.</p></div>
+      <div id="error-message" class="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded-lg shadow-md hidden"><p class="font-bold">Error (Solicitudes)</p><p>No se pudo obtener la información.</p></div>
+
+      <!-- KPIs principales -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+        <div class="p-6 bg-white rounded-xl shadow-lg border border-gray-200 w-full">
+          <p class="text-sm font-semibold text-gray-500">Solicitud de Posadas 2025</p>
+          <p id="total-beneficiaries" class="text-3xl font-bold text-gray-900 mt-1">0</p>
+        </div>
+        <div class="p-6 bg-white rounded-xl shadow-lg border border-gray-200 w-full">
+          <p class="text-sm font-semibold text-gray-500">Posadas Entregadas 2024 (Histórico)</p>
+          <p id="total-posadas-2024" class="text-3xl font-bold text-gray-900 mt-1">0</p>
+        </div>
+      </div>
+
+      <!-- Filtro por estructura -->
+      <h2 class="text-xl font-bold text-gray-800 mb-4">Filtro por Estructura Territorial</h2>
+      <div id="leader-pills-container" class="flex flex-wrap gap-3 mb-8 p-4 bg-white rounded-xl shadow-lg border border-gray-200">
+        <button id="filter-all" class="leader-pill px-4 py-2 rounded-full font-medium text-sm bg-gray-300 text-gray-800 active" data-leader="all" onclick="setLeaderFilter('all')">Todos los Grupos</button>
+      </div>
+
+      <!-- ===== Asistencia (sin "Base inicial") ===== -->
+      <h2 class="text-xl font-bold text-gray-800 mb-4">Asistencia Proyectada 2025</h2>
+      <div id="asistencia-kpis" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6"></div>
+
+      <!-- ===== Seguimiento global de llamadas ===== -->
+      <h2 class="text-xl font-bold text-gray-800 mb-2">Seguimiento de llamadas (Global)</h2>
+      <div id="calls-kpis" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+        <div class="kpi-card-new bg-white kpi-border-left" style="border-left-color:#10B981">
+          <p class="text-sm font-semibold text-gray-500">Llamadas realizadas</p>
+          <p id="kpi-calls-yes" class="text-3xl font-bold text-gray-900 mt-1">0</p>
+        </div>
+        <div class="kpi-card-new bg-white kpi-border-left" style="border-left-color:#EF4444">
+          <p class="text-sm font-semibold text-gray-500">Llamadas pendientes</p>
+          <p id="kpi-calls-no" class="text-3xl font-bold text-gray-900 mt-1">0</p>
+        </div>
+      </div>
+
+      <!-- ===== Requerimientos (abajo) ===== -->
+      <h2 class="text-xl font-bold text-gray-800 mb-2 mt-6">Requerimientos Consolidados (Por Insumo)</h2>
+      <div class="flex items-center justify-end mb-3">
+        <span class="text-sm text-gray-600 mr-2">Filtro mensual (insumos):</span>
+        <select id="insumosMonthSelect" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm"></select>
+      </div>
+      <div id="insumos-totals" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-5 gap-4 mb-8"></div>
+
+      <!-- ===== Calendario ===== -->
+      <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200 mb-8" id="calendar-module">
+        <div class="cal-head">
+          <div class="flex items-center gap-2">
+            <span class="text-xl">📅</span>
+            <h2 id="calH1" class="text-xl font-extrabold">Planificación de Distribución — Noviembre 2025</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2 text-sm">
+              <label class="font-semibold">Estatus:</label>
+              <label class="inline-flex items-center gap-1"><input type="checkbox" class="cal-status" value="PROGRAMADA" checked> Programada</label>
+              <label class="inline-flex items-center gap-1"><input type="checkbox" class="cal-status" value="CONFIRMADA" checked> Confirmada</label>
+              <label class="inline-flex items-center gap-1"><input type="checkbox" class="cal-status" value="REALIZADA" checked> Realizada</label>
+            </div>
+            <button id="btnPresent" class="nav-long">🖥️ Presentación</button>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3 items-center justify-between mb-4">
+          <div class="month-nav">
+            <button class="nav-btn" id="btnPrev" title="Mes anterior">◀</button>
+            <select id="filterMonth" class="month-select"></select>
+            <button class="nav-btn" id="btnNext" title="Mes siguiente">▶</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnPrevText" class="nav-long">← Mes anterior</button>
+            <button id="btnNextText" class="nav-long">Mes siguiente →</button>
+          </div>
+        </div>
+
+        <!-- Avance del día + Progreso mensual -->
+        <div class="flex flex-col lg:flex-row gap-4 items-stretch mb-4">
+          <div class="flex-1 bg-blue-50 border border-blue-200 rounded-xl p-4">
+            <div class="text-sm font-semibold text-gray-600 mb-1">Avance del día</div>
+            <div id="dailyLabel" class="text-sm text-gray-700 mb-1">—</div>
+            <div id="dailyNums" class="text-sm font-semibold text-gray-900">0/0 realizadas (0%)</div>
+          </div>
+          <div class="flex-[2] bg-gray-50 border border-gray-200 rounded-xl p-4">
+            <div id="monthlyLabel" class="text-sm font-semibold text-gray-600 mb-2">Progreso mensual — 0/0 (0%)</div>
+            <div class="progress-wrap">
+              <div class="progress-outer"><div id="monthlyBar" class="progress-inner"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="calendar"></div>
+      </div>
+
+      <!-- ===== Mapa ===== -->
+      <h2 class="text-xl font-bold text-gray-800 mb-3">Mapa de Posadas (Avanzado)</h2>
+      <div id="mapWrap" class="mb-8">
+        <div class="map-controls mb-2">
+          <input id="mapSearch" placeholder="Buscar (nombre/colonia/estructura)..." class="px-3 py-2 border rounded-lg w-72">
+          <div class="relative">
+            <div id="mapSuggestions" class="absolute z-20 bg-white border rounded-lg shadow hidden w-72 max-h-60 overflow-auto"></div>
+          </div>
+          <button id="btnMyLocation" class="pill">📍 Centrar en mi zona</button>
+          <button id="btnToggleHeat" class="pill">🔥 Heatmap</button>
+          <button id="btnToggleHulls" class="pill">🗺️ Zonas cobertura</button>
+        </div>
+        <div class="flex justify-end gap-3 pb-2 pr-2">
+          <span class="inline-flex items-center gap-2 text-sm font-semibold text-gray-700"><span class="inline-block w-3 h-3 rounded-full bg-green-600"></span> Realizada 2025</span>
+          <span class="inline-flex items-center gap-2 text-sm font-semibold text-gray-700"><span class="inline-block w-3 h-3 rounded-full bg-red-600"></span> Pendiente 2025</span>
+        </div>
+        <div id="map"></div>
+      </div>
+
+      <!-- Indicadores -->
+      <h2 class="text-xl font-bold text-gray-800 mb-4 mt-6">Indicadores Estratégicos y Avance</h2>
+      <div id="progress-bar-container" class="bg-white p-6 rounded-xl shadow-lg border border-gray-200 mb-8"></div>
+      <div id="executive-narrative" class="bg-blue-50 p-4 rounded-xl shadow-inner border border-blue-200 mb-8 text-gray-800"></div>
+
+      <!-- Gráficas -->
+      <h2 class="text-xl font-bold text-gray-800 mb-4 mt-6">Análisis de Distribución y Demanda</h2>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+        <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+          <h3 class="font-bold text-lg mb-4 text-gray-700">Insumos Totales Requeridos por Estructura (Paquetes)</h3>
+          <div class="h-64"><canvas id="chartInsumosByGroup"></canvas></div>
+        </div>
+        <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+          <h3 class="font-bold text-lg mb-4 text-gray-700">Top 5 Insumos con Mayor Demanda Global (Paquetes)</h3>
+          <div class="h-64"><canvas id="chartTopInsumos"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Tabla + Export -->
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-xl font-bold text-gray-800">Detalle de Beneficiarios Seleccionados</h2>
+        <div class="flex gap-2">
+          <button id="btnExportCSV" class="pill">⬇️ CSV</button>
+          <button id="btnExportXLSX" class="pill">⬇️ Excel</button>
+          <button id="btnPDFInsumos" class="pill">📄 PDF Insumos por Grupo</button>
+        </div>
+      </div>
+      <div class="flex flex-col sm:flex-row justify-between items-center mb-4 gap-4">
+        <input type="text" id="searchInput" placeholder="Buscar por Nombre..." class="w-full sm:w-64 p-2 border border-gray-300 rounded-xl focus:ring-blue-500 focus:border-blue-500 transition duration-150" oninput="applyFilters()">
+      </div>
+      <div class="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
+        <div class="table-container">
+          <table class="min-w-full divide-y divide-gray-200" id="dataTable">
+            <thead class="sticky-header">
+              <tr>
+                <th class="px-4 md:px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">NOMBRE</th>
+                <th class="px-4 md:px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">ESTRUCTURA</th>
+                <th class="px-4 md:px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">COLONIA</th>
+                <th class="px-4 md:px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">POSADA 2024</th>
+                <th class="px-4 md:px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">DETALLES</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody" class="bg-white divide-y divide-gray-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drawer calendario -->
+    <div class="drawer-back" id="drawerBack"></div>
+    <div class="drawer" id="drawer">
+      <div class="hd">
+        <strong id="dwEquipo" class="text-lg font-bold">Equipo</strong>
+        <button class="btn" id="closeDrawer">Cerrar ✕</button>
+      </div>
+      <div class="bd"></div>
+    </div>
+
+    <!-- Modal Ver Detalles (beneficiario) -->
+    <div id="beneficiaryModal" class="modal-overlay">
+      <div class="modal-content">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-lg font-bold text-gray-800">Detalles del beneficiario</h3>
+          <button class="text-gray-500 hover:text-gray-700" onclick="document.getElementById('beneficiaryModal').classList.remove('show')">✕</button>
+        </div>
+        <div id="modal-details" class="text-sm text-gray-800"></div>
+      </div>
+    </div>
+
+    <!-- Modal Ficha de la líder (PDF Drive preview) -->
+    <div id="fichaModal" class="modal-overlay">
+      <div class="modal-content">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-lg font-bold text-gray-800">Ficha de la líder</h3>
+          <button class="text-gray-500 hover:text-gray-700" onclick="document.getElementById('fichaModal').classList.remove('show')">✕</button>
+        </div>
+        <iframe id="fichaFrame" class="modal-iframe" src="about:blank"></iframe>
+        <p class="text-xs text-gray-500 mt-2">Si ves “Necesitas acceso”, comparte el archivo en Google Drive como “Cualquiera con el enlace → Lector”.</p>
+      </div>
+    </div>
+
+  </section>
+</div><!-- /#app -->
+<script>
+/* ============================================================
+   LOGIN — hashes (no contraseñas en claro)
+   ============================================================ */
+const AUTH_SALT = "posadas-2025-salt-v1";
+/* Hash = SHA-256( user + ":" + AUTH_SALT + ":" + password ) */
+const CREDS = {
+  "admin"        : "b4ce76b8f89df5e1e5b31e30323ef54b53136e4e50f4c4e24908d28093851875",
+  "coord"        : "7415b71ef89f5fc47f1c10840d89a5aab03f9a75949f4d2f17bdbd28f8a61880",
+  "visitante"    : "fad5183f9f99d1908264f4e505a38d2c552f66c124ae06688d71a319934fcdbc",
+  "DIRECTORCCG01": "ea5b9602bde8496c90316e739403b4af809ca2efab6add84ce75d1baa941ee54",
+  "Varela13"     : "d720e1d708c20c4dab2ec7693ddee59a80c4ecca0f17d89ccd87b17d2f435958",
+  "SubAlan"      : "690b91e487146d9ac5653985e5d57c77e3ccef3f1b85b0079cdad87c2f724b1c",
+  "RafaL"        : "5c7d1b7321b84bdc365cd82ea8790ee96f1e82a02cb978484ffa1813688b8785",
+  "AlphaIsabel"  : "86211fc7a6be2473c068a4ba938c58616861562be2b41fe451faca26e282e2d9"
+};
+const DAT_ALLOWED = new Set(["admin","DIRECTORCCG01","Varela13","SubAlan"]);
+
+const LOCK_MAX = 5, LOCK_SECONDS = 60;
+const LS_ATTEMPTS_KEY = "posadas2025_attempts";
+const LS_LOCK_UNTIL_KEY = "posadas2025_lock_until";
+
+let attempts = Number(localStorage.getItem(LS_ATTEMPTS_KEY) || "0");
+let lockUntil = Number(localStorage.getItem(LS_LOCK_UNTIL_KEY) || "0");
+
+const authGate = document.getElementById('authGate');
+const appRoot  = document.getElementById('app');
+const form     = document.getElementById('authForm');
+const errBox   = document.getElementById('authError');
+const lockBox  = document.getElementById('authLockout');
+const lockSecs = document.getElementById('lockCountdown');
+const sessionUserEl = document.getElementById('sessionUser');
+const btnLogout = document.getElementById('btnLogout');
+
+function nowSec(){ return Math.floor(Date.now()/1000); }
+function setAttempts(n){ attempts = n; localStorage.setItem(LS_ATTEMPTS_KEY, String(n)); }
+function setLockUntil(ts){ lockUntil = ts; localStorage.setItem(LS_LOCK_UNTIL_KEY, String(ts)); }
+
+function enforceMenuAccess(user){
+  const show = DAT_ALLOWED.has(user);
+  const node = document.getElementById('menuDAT');
+  if(node) node.style.display = show ? "" : "none";
+}
+function showAppFor(user){
+  sessionStorage.setItem("posadas2025_session", JSON.stringify({u:user, t:Date.now()}));
+  sessionUserEl.textContent = "Conectado: " + user;
+  enforceMenuAccess(user);
+  authGate.style.display = "none";
+  appRoot.classList.remove('hidden');
+}
+function logout(){ 
+  sessionStorage.removeItem("posadas2025_session"); 
+  setAttempts(0); setLockUntil(0);
+  location.reload();
+}
+btnLogout.addEventListener('click', logout);
+
+async function sha256Hex(str){
+  const enc=new TextEncoder().encode(str);
+  const buf=await crypto.subtle.digest("SHA-256",enc);
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function checkLogin(user,pass){
+  const digest=await sha256Hex(`${user}:${AUTH_SALT}:${pass}`);
+  const stored=CREDS[user];
+  return stored && stored===digest;
+}
+
+/* Lockout UI */
+function updateLockoutUI(){
+  const remain = Math.max(0, lockUntil - nowSec());
+  if(remain > 0){
+    lockSecs.textContent = remain;
+    lockBox.style.display = "block";
+    errBox.style.display = "none";
+  }else{
+    lockBox.style.display = "none";
+  }
+}
+setInterval(updateLockoutUI, 1000);
+
+/* Login submit */
+form.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  if(nowSec() < lockUntil) return;
+
+  const user = document.getElementById('authUser').value.trim();
+  const pass = document.getElementById('authPass').value;
+
+  const ok = await checkLogin(user, pass);
+  if(ok){
+    setAttempts(0); setLockUntil(0);
+    errBox.style.display="none"; lockBox.style.display="none";
+    showAppFor(user);
+  }else{
+    setAttempts(attempts + 1);
+    errBox.style.display = "block";
+    if(attempts >= LOCK_MAX){
+      setLockUntil(nowSec() + LOCK_SECONDS);
+      setAttempts(0);
+      updateLockoutUI();
+    }
+  }
+});
+
+/* Restaurar sesión */
+(function restoreSession(){
+  try{
+    const raw = sessionStorage.getItem("posadas2025_session");
+    if(!raw) return;
+    const sess = JSON.parse(raw);
+    if(sess && sess.u){
+      sessionUserEl.textContent = "Conectado: " + sess.u;
+      enforceMenuAccess(sess.u);
+      authGate.style.display = "none";
+      appRoot.classList.remove('hidden');
+    }
+  }catch(_){}
+})();
+
+/* ============================================================
+   MENÚ / IFRAME
+   ============================================================ */
+const sideOverlay = document.getElementById('sideOverlay');
+const sideDrawer  = document.getElementById('sideDrawer');
+const btnMenu     = document.getElementById('btnMenu');
+const btnMenuDesk = document.getElementById('btnMenuDesktop');
+const headerTitle = document.getElementById('headerTitle');
+
+function openMenu(){ sideOverlay.classList.add('show'); sideDrawer.classList.add('show'); }
+function closeMenu(){ sideOverlay.classList.remove('show'); sideDrawer.classList.remove('show'); }
+btnMenu?.addEventListener('click', openMenu);
+btnMenuDesk?.addEventListener('click', openMenu);
+sideOverlay?.addEventListener('click', closeMenu);
+
+function clearActiveLinks(){ document.querySelectorAll('.menu-link').forEach(el=>el.classList.remove('active')); }
+function setActiveLink(el){ clearActiveLinks(); if(el) el.classList.add('active'); }
+
+function showSectionPosadas(){
+  headerTitle.textContent="Posadas 2025";
+  document.getElementById('section-iframe')?.classList.add('hidden');
+  document.getElementById('section-posadas')?.classList.remove('hidden');
+  closeMenu();
+}
+function showIframeSection(title,url){
+  headerTitle.textContent=title||"Vista externa";
+  const cont=document.getElementById('section-iframe');
+  const pos =document.getElementById('section-posadas');
+  const fr  =document.getElementById('extFrame');
+  const btn =document.getElementById('btnOpenExternal');
+  pos?.classList.add('hidden'); cont?.classList.remove('hidden');
+  if(fr) fr.src=url||"about:blank";
+  if(btn) btn.onclick=()=>{ if(url) window.open(url,'_blank'); };
+  closeMenu();
+}
+sideDrawer?.addEventListener('click',(e)=>{
+  const link=e.target.closest('.menu-link'); if(!link) return;
+  setActiveLink(link);
+  if(link.dataset.section==='posadas'){ showSectionPosadas(); return; }
+  if(link.dataset.url){ showIframeSection(link.textContent.trim(), link.dataset.url); }
+});
+
+/* ============================================================
+   DATOS (Google Sheets publicados como CSV)
+   ============================================================ */
+const CSV_URL_BASE = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT-UM0JpvzqaUIruMZZhkvvmgqdrjWSG06WaQ5d4LklqxUeWaeIAvWT6pmvYSOLsbGK5T6gGIYdixZX/pub";
+const POSADAS_SHEET_GID   = "0";
+const CALENDAR_SHEET_GID  = "513594928";
+const EQUIPOS_SHEET_GID   = "841249185";
+const MAPA_SHEET_GID      = "1053414991";
+const POSADA2024_SHEET_GID = "2083863568";
+
+const CSV_URL_POSADAS    = `${CSV_URL_BASE}?gid=${POSADAS_SHEET_GID}&single=true&output=csv`;
+const CSV_URL_CALENDAR   = `${CSV_URL_BASE}?gid=${CALENDAR_SHEET_GID}&single=true&output=csv`;
+const CSV_URL_EQUIPOS    = `${CSV_URL_BASE}?gid=${EQUIPOS_SHEET_GID}&single=true&output=csv`;
+const CSV_URL_MAPA       = `${CSV_URL_BASE}?gid=${MAPA_SHEET_GID}&single=true&output=csv`;
+const CSV_URL_POSADA2024 = `${CSV_URL_BASE}?gid=${POSADA2024_SHEET_GID}&single=true&output=csv`;
+
+/* NUEVO: columnas para llamadas en Hoja1 */
+const CALL_FLAG_COL = "LLAMADA_2025";
+const CALL_ID_COL   = "LLAMADA_2025:ID";
+const CALL_DATE_COL = "LLAMADA_FECHA";
+const FICHA_URL_COL = "ficha_url";
+
+/* ============================================================
+   ESTADO
+   ============================================================ */
+let ALL_ROWS=[], VIEW_ROWS=[];
+let CURRENT_LEADER_FILTER='all', CURRENT_LEADER_FILTER_CALENDAR='all';
+let ALL_CALENDAR_EVENTS_RAW=[], calendarInstance;
+let chartInsumosByGroup, chartTopInsumos;
+let ACTIVE_DAY = new Date();
+
+/* POSADA 2024 (desde hoja POSADA2024) */
+const DeliveredSet = new Set();
+let POSADAS2024_TOTAL = 0;
+
+/* MAPAS rápidos de búsqueda por nombre (para llamadas) */
+const BY_NAME = new Map();     // nombre normalizado -> array de registros (por si hay duplicados)
+const ONE_BY_NAME = new Map(); // nombre normalizado -> primer registro útil
+
+/* ============================================================
+   INSUMOS
+   ============================================================ */
+const INSUMOS=["DULCES","JUGUETES","COBIJAS","PIÑATAS","DESPENSAS","SODAS","PASTELES","PLATOS","SERVILLETAS","VASOS","TENEDORES"];
+function unidadDe(i){
+  const u=i.toUpperCase();
+  if(u==="DULCES")return"bolsas";
+  if(["JUGUETES","COBIJAS","PIÑATAS","DESPENSAS","SODAS","PASTELES"].includes(u))return"unidades";
+  return"paquetes";
+}
+
+/* ============================================================
+   CATEGORÍAS/COLORES
+   ============================================================ */
+function normKey(s){return (s||'').toString().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
+const CATEGORY_ALIASES={
+  LIDERESVIEJOS:["LIDERESVIEJOS","LIDERAZGOSVIEJOS","LIDERESV"],
+  LIDERAZGOSNUEVOS:["LIDERAZGOSNUEVOS","LIDERAZGOZNUEVOS","LIDERESNUEVOS"],
+  MECHE:["MECHE"],
+  COMITES:["COMITES","COMITESDEVECINOS","COMITEDEVECINOS","COMITESVECINALES"],
+  CLAUDIAGALINDO:["CLAUDIAGALINDO","CLAUDIA"],
+  PRESIDENTESSECCIONALES:["PRESIDENTESSECCIONALES","PRESIDENTESSECCIONALESRURAL","PRESIDENTESSECCIONALESURBANO","PRESIDENTES"]
+};
+function canonicalCategory(s){
+  const k=normKey(s);
+  for(const [canon,arr] of Object.entries(CATEGORY_ALIASES)){
+    if(canon===k) return canon;
+    if(arr.some(a=>normKey(a)===k)) return canon;
+  }
+  return k;
+}
+const COLOR_BY_CANON={
+  LIDERESVIEJOS:"#5a5a5a", LIDERAZGOSNUEVOS:"#3b82f6", MECHE:"#9333ea",
+  COMITES:"#6b7280", CLAUDIAGALINDO:"#f59e0b", PRESIDENTESSECCIONALES:"#5a5a5a",
+  DEFAULT:"#9ca3af"
+};
+function colorForLabel(label){const canon=canonicalCategory(label);return COLOR_BY_CANON[canon]||COLOR_BY_CANON.DEFAULT;}
+function hexToRGBA(hex,alpha){const m=/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);if(!m)return`rgba(156,163,175,${alpha})`;const r=parseInt(m[1],16),g=parseInt(m[2],16),b=parseInt(m[3],16);return`rgba(${r},${g},${b},${alpha})`;}
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+const clean = s => String(s||'').replace(/\uFEFF/g,'').trim();
+const normName = s => (s||'').toString().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toUpperCase();
+const telClean = t => (t||"").toString().replace(/\s+/g,"");
+const yesish = v => ['si','sí','sí','yes','true','1','entregada','entregado','realizada','realizado','ok','si '].includes(String(v??'').trim().toLowerCase());
+function isRealizada2025(v){
+  const s = String(v||'').trim().toLowerCase();
+  return ['realizada','hecha','entregada','ok','si','sí','sí','true','1'].includes(s);
+}
+function toISODateLoose(v){
+  const s=clean(v); if(!s) return null;
+  let m=s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/);
+  if(m) return`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  m=s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})$/);
+  if(m){ let y=m[3]; if(y.length===2) y=(y>'50'?'19':'20')+y;
+    return`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; }
+  const d=new Date(s);
+  if(!isNaN(d)) return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  return null;
+}
+function normalizeHour(h){
+  const s=clean(h); if(!s) return'';
+  const m=s.match(/(\d{1,2})(?::?(\d{2}))?/);
+  if(!m) return''; const H=Math.min(23,parseInt(m[1],10)), M=m[2]?Math.min(59,parseInt(m[2],10)):0;
+  return`${String(H).padStart(2,'0')}:${String(M).padStart(2,'0')}`;
+}
+function fmtDateTimeNow(){
+  const d=new Date();
+  const pad=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/* ============================================================
+   MODALES
+   ============================================================ */
+function openModal(){document.getElementById('beneficiaryModal').classList.add('show');}
+window.addEventListener('keydown',e=>{if(e.key==='Escape'){document.getElementById('beneficiaryModal').classList.remove('show');document.getElementById('fichaModal').classList.remove('show');}});
+document.getElementById('beneficiaryModal').addEventListener('click',e=>{if(e.target.id==='beneficiaryModal') e.currentTarget.classList.remove('show');});
+document.getElementById('fichaModal').addEventListener('click',e=>{if(e.target.id==='fichaModal') e.currentTarget.classList.remove('show');});
+
+function openFichaModal(url){
+  const iframe=document.getElementById('fichaFrame');
+  const idMatch = /\/d\/([a-zA-Z0-9_-]+)/.exec(url) || /id=([a-zA-Z0-9_-]+)/.exec(url);
+  const preview = idMatch ? `https://drive.google.com/file/d/${idMatch[1]}/preview` : `https://drive.google.com/viewerng/viewer?embedded=1&url=${encodeURIComponent(url)}`;
+  iframe.src = preview;
+  document.getElementById('fichaModal').classList.add('show');
+}
+
+/* ============================================================
+   DRAWER — abrir/cerrar
+   ============================================================ */
+const drawer=document.getElementById('drawer'); const drawerBack=document.getElementById('drawerBack');
+document.getElementById('closeDrawer').onclick=()=>{drawer.classList.remove('open');drawerBack.style.display='none';};
+drawerBack.onclick=()=>{drawer.classList.remove('open');drawerBack.style.display='none';};
+function openDrawer(){drawer.classList.add('open');drawerBack.style.display='block';}
+
+/* ============================================================
+   POSADA 2024
+   ============================================================ */
+async function loadPosada2024(){
+  const res = await fetch(CSV_URL_POSADA2024+"&_ts="+Date.now(),{cache:"no-store"});
+  if(!res.ok) throw new Error("HTTP "+res.status);
+  const text=await res.text();
+  const parsed=Papa.parse(text,{header:true,skipEmptyLines:true,transformHeader:h=>h.replace(/^\uFEFF/,'').trim()});
+  const rows=parsed.data||[];
+  DeliveredSet.clear(); POSADAS2024_TOTAL = 0;
+  rows.forEach(r=>{
+    const nombre = normName(r["NOMBRE"]||r["nombre"]||"");
+    const key = Object.keys(r).find(k=>/posada\s*2024/i.test(k));
+    const v = key ? r[key] : "";
+    if(nombre && yesish(v)){ DeliveredSet.add(nombre); POSADAS2024_TOTAL++; }
+  });
+  document.getElementById("total-posadas-2024").textContent = POSADAS2024_TOTAL.toLocaleString('es-MX');
+}
+
+/* ============================================================
+   HOJA 1 (Solicitudes + llamados + ficha)
+   ============================================================ */
+function indexByName(rows){
+  BY_NAME.clear(); ONE_BY_NAME.clear();
+  rows.forEach(r=>{
+    const k = normName(r["NOMBRE"]);
+    if(!BY_NAME.has(k)) BY_NAME.set(k, []);
+    BY_NAME.get(k).push(r);
+    if(!ONE_BY_NAME.has(k)) ONE_BY_NAME.set(k, r);
+  });
+}
+async function loadCSV(){
+  const res=await fetch(CSV_URL_POSADAS+"&_ts="+Date.now(),{cache:"no-store"});
+  if(!res.ok) throw new Error("HTTP "+res.status);
+  const text=await res.text();
+  const parsed=Papa.parse(text,{header:true,skipEmptyLines:true});
+  ALL_ROWS = parsed.data.map(row=>{
+    const r={};
+    r["NOMBRE"]=row["NOMBRE"]||"";
+    r["GRUPO"]=(row["GRUPO"]||"").toString().toUpperCase().trim().replace(/["']/g,'');
+    r["CALLE"]=row["CALLE"]||"";
+    r["NUMERO DE DOMICILIO"]=row["# DE DOMIC"]||row["NUMERO DE DOMICILIO"]||"";
+    r["COLONIA"]=(row["COLONIA"]||"").toString().toUpperCase().trim();
+    r["CELULAR"]=row["CELULAR"]||"";
+
+    /* POSADA 2024 desde hoja separada */
+    r["POSADA_2024"] = DeliveredSet.has(normName(r["NOMBRE"]));
+
+    /* Insumos */
+    INSUMOS.forEach(i=>{
+      const v=(row[i]||"0").toString().replace(/,/g,''); r[i]=parseInt(v)||0;
+    });
+
+    /* NUEVO: llamadas + ficha */
+    r["LLAMADA_2025"] = yesish(row[CALL_FLAG_COL]);
+    r["LLAMADA_ID"]   = parseInt(row[CALL_ID_COL]||row["LLAMADA_2025_ID"]||row["LLAMADA_ID"]||0)||0;
+    r["LLAMADA_FECHA"]= row[CALL_DATE_COL] || "";
+    r["FICHA_URL"]    = row[FICHA_URL_COL] || "";
+
+    return r;
+  }).filter(r=>r["NOMBRE"].trim()!=="");
+
+  indexByName(ALL_ROWS);
+  populateLeaderPills(ALL_ROWS);
+  applyFilters();
+  updateCallsKPIs();
+
+  document.getElementById("total-beneficiaries").textContent = ALL_ROWS.length.toLocaleString('es-MX');
+  document.getElementById("last-updated").textContent = 
+    "Última actualización: "+new Date().toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'})+" (Solicitudes)";
+}
+
+/* KPI global de llamadas */
+function updateCallsKPIs(){
+  let yes=0,no=0;
+  ALL_ROWS.forEach(r=>{ if(r.LLAMADA_2025) yes++; else no++; });
+  document.getElementById('kpi-calls-yes').textContent = yes.toLocaleString('es-MX');
+  document.getElementById('kpi-calls-no').textContent  = no.toLocaleString('es-MX');
+}
+
+/* ============================================================
+   CALENDARIO
+   ============================================================ */
+async function loadCalendarData(){
+  const res=await fetch(CSV_URL_CALENDAR+"&_ts="+Date.now(),{cache:"no-store"});
+  if(!res.ok) throw new Error("HTTP "+res.status);
+  const text=await res.text();
+  const parsed=Papa.parse(text,{header:true,skipEmptyLines:true,transformHeader:h=>h.replace(/^\uFEFF/,'').trim().toLowerCase()});
+  const rows=parsed.data||[];
+  ALL_CALENDAR_EVENTS_RAW = rows.map(r=>{
+    const iso=toISODateLoose(r.fecha); if(!iso) return null;
+    const hora=normalizeHour(r.hora || r["hora"]);
+    return {
+      id: clean(r.id),
+      fecha: iso, hora,
+      equipo: clean(r.equipo).toUpperCase()||null,
+      lideres: clean(r.lideres),
+      color_hex: clean(r.color_hex),
+      categoria_color: clean(r.categoria_color) || "Sin asignación",
+      mes: r.mes || iso.substring(0,7),
+      estatus: clean(r.estatus),
+      ubicacion: clean(r.ubicacion),
+      responsable: clean(r.responsable),
+      nota: clean(r.nota || r.notas),
+      telefono: clean(r.telefono||""),
+      dependencia: clean(r.dependencia||"")
+    };
+  }).filter(Boolean);
+
+  populateCalendarFilters();
+  renderCalendar();
+}
+function populateCalendarFilters(){
+  const uniqueMeses=Array.from(new Set(ALL_CALENDAR_EVENTS_RAW.map(e=>e.mes))).sort();
+  const monthSelect=document.getElementById('filterMonth');
+  monthSelect.innerHTML='';
+  uniqueMeses.forEach(m=>{
+    const [y,mm]=m.split('-'); const date=new Date(y,mm-1);
+    const label=date.toLocaleString('es-MX',{month:'long',year:'numeric'});
+    monthSelect.innerHTML+=`<option value="${m}">${label.charAt(0).toUpperCase()+label.slice(1)}</option>`;
+  });
+  monthSelect.onchange=()=>{const [y,mm]=monthSelect.value.split('-'); calendarInstance.gotoDate(`${y}-${mm}-01`);};
+
+  document.querySelectorAll('.cal-status').forEach(cb=>{
+    cb.addEventListener('change', ()=>{ if(calendarInstance){ calendarInstance.refetchEvents(); updateMonthKpis(); }});
+  });
+
+  const def='2025-11';
+  const opt=Array.from(monthSelect.options).find(o=>o.value===def);
+  if(opt) monthSelect.value=def;
+
+  document.getElementById('btnPrev').onclick=()=>{calendarInstance.prev();syncMonthSelect();};
+  document.getElementById('btnNext').onclick=()=>{calendarInstance.next();syncMonthSelect();};
+  document.getElementById('btnPrevText').onclick=()=>{calendarInstance.prev();syncMonthSelect();};
+  document.getElementById('btnNextText').onclick=()=>{calendarInstance.next();syncMonthSelect();};
+}
+function allowedStatusSet(){
+  const set=new Set();
+  document.querySelectorAll('.cal-status:checked').forEach(cb=>set.add(cb.value.toUpperCase()));
+  return set;
+}
+function mapRawEventsToFullCalendar(raw){
+  const filter=CURRENT_LEADER_FILTER_CALENDAR;
+  const targetCanon=canonicalCategory(filter);
+  const allowed=allowedStatusSet();
+
+  return raw.map(r=>{
+    const L=(r.lideres||'').split(';').map(x=>x.trim()).filter(Boolean);
+    const evCanon=canonicalCategory(r.categoria_color);
+    const color=colorForLabel(r.categoria_color);
+
+    if(filter!=='all' && evCanon!==targetCanon) return null;
+    if(allowed.size && !allowed.has((r.estatus||'').toUpperCase())) return null;
+
+    const hora=r.hora;
+    return {
+      title: r.equipo || 'Posada',
+      start: hora ? `${r.fecha}T${hora}:00` : r.fecha,
+      allDay: !hora,
+      editable: true, durationEditable:false,
+      backgroundColor: hexToRGBA(color,0.12),
+      borderColor: color, textColor:'#111827',
+      extendedProps:{
+        id:r.id, team:r.equipo, leaders:L, fechaISO:r.fecha, hora,
+        estatus:r.estatus, ubicacion:r.ubicacion, responsable:r.responsable, nota:r.nota,
+        categoria:r.categoria_color, telefono:r.telefono, dependencia:r.dependencia, colorHex:color
+      }
+    };
+  }).filter(Boolean);
+}
+function renderCalendar(){
+  const el=document.getElementById('calendar');
+  if(calendarInstance) calendarInstance.destroy();
+
+  calendarInstance=new FullCalendar.Calendar(el,{
+    initialView:'dayGridMonth', locale:'es', initialDate:'2025-11-01',
+    fixedWeekCount:false, expandRows:true, height:'auto', editable:true,
+    eventContent:(arg)=>{
+      const p=arg.event.extendedProps, L=p.leaders||[];
+      const primer=L[0]||"SIN ASIGNAR"; const extra=L.length>1?` +${L.length-1}`:''; const hora=p.hora?.replace(':00','');
+      const box=document.createElement('div');
+      const l1=document.createElement('div'); l1.style.fontWeight='700'; l1.style.fontSize='10px'; l1.textContent=p.team||'';
+      const l2=document.createElement('div'); l2.style.fontSize='10px'; l2.textContent=`${hora?hora+' | ':''}${primer}${extra}`;
+      box.appendChild(l1); box.appendChild(l2); return {domNodes:[box]};
+    },
+    datesSet:(arg)=>{ updateCalTitle(arg.view.currentStart); syncMonthSelect(); ensureActiveDayVisible(); updateMonthKpis(); },
+    dateClick:(info)=>{ setActiveDay(info.date); updateMonthKpis(); },
+    events:(fetchInfo,success)=>{ success(mapRawEventsToFullCalendar(ALL_CALENDAR_EVENTS_RAW)); },
+    eventDidMount:(info)=>{
+      const p=info.event.extendedProps;
+      info.el.title=`Equipo: ${p.team}\nCategoría: ${p.categoria}`;
+      info.el.style.borderLeft=`4px solid ${p.colorHex}`;
+      info.el.style.backgroundColor=hexToRGBA(p.colorHex,0.12);
+    },
+    eventClick:(info)=>{ setActiveDay(info.event.start ?? new Date()); updateMonthKpis(); renderEventPanel(info.event); openDrawer(); },
+    eventDrop: async (info)=>{
+      const ev=info.event, id=ev.extendedProps?.id, fecha=ev.start?ev.start.toISOString().slice(0,10):null, hora=ev.extendedProps?.hora || '';
+      try{
+        await saveEventFields({ id, fecha, hora, action:"update" });
+        ev.setExtendedProp('fechaISO', fecha);
+        setActiveDay(ev.start || new Date());
+        updateMonthKpis();
+      }catch(e){
+        alert('No se pudo guardar la nueva fecha. Se revierte.'); info.revert();
+      }
+    }
+  });
+  calendarInstance.render();
+  syncMonthSelect(); updateCalTitle(new Date('2025-11-01')); ensureActiveDayVisible(); updateMonthKpis();
+}
+function updateCalTitle(dateObj){
+  const title=dateObj.toLocaleString('es-MX',{month:'long',year:'numeric'});
+  const cap=title.charAt(0).toUpperCase()+title.slice(1);
+  document.getElementById('calH1').textContent=`Planificación de Distribución — ${cap}`;
+}
+function syncMonthSelect(){
+  if(!calendarInstance)return;
+  const d=calendarInstance.getDate();
+  const val=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+  const sel=document.getElementById('filterMonth');
+  const opt=Array.from(sel.options).find(o=>o.value===val);
+  if(opt) sel.value=val;
+}
+
+/* KPIs calendario */
+function setActiveDay(dateObj){ ACTIVE_DAY = new Date(dateObj); }
+function ensureActiveDayVisible(){
+  const v = calendarInstance.getDate();
+  if(!(ACTIVE_DAY.getFullYear()===v.getFullYear() && ACTIVE_DAY.getMonth()===v.getMonth())){
+    ACTIVE_DAY = new Date(v.getFullYear(), v.getMonth(), 1);
+  }
+}
+function formatDailyLabel(d){
+  const wd = d.toLocaleDateString('es-MX',{weekday:'long'});
+  const day = String(d.getDate()).padStart(2,'0');
+  const mon = d.toLocaleDateString('es-MX',{month:'short'});
+  return `${wd} ${day} de ${mon}`.toLowerCase();
+}
+function filteredByLeader(events){
+  if(CURRENT_LEADER_FILTER_CALENDAR==='all') return events;
+  const targetCanon = canonicalCategory(CURRENT_LEADER_FILTER_CALENDAR);
+  return events.filter(e=>canonicalCategory(e.categoria_color)===targetCanon);
+}
+function updateMonthKpis(){
+  if(!calendarInstance) return;
+  const viewDate = calendarInstance.getDate();
+  const y = viewDate.getFullYear();
+  const m = String(viewDate.getMonth()+1).padStart(2,'0');
+  const monthKey = `${y}-${m}`;
+
+  const monthEvents = filteredByLeader(ALL_CALENDAR_EVENTS_RAW.filter(e=>e.mes===monthKey));
+  const totalMonth = monthEvents.length;
+  const doneMonth = monthEvents.filter(e=>String(e.estatus||'').toUpperCase()==='REALIZADA').length;
+  const pctMonth = totalMonth ? Math.round((doneMonth/totalMonth)*100) : 0;
+
+  document.getElementById('monthlyLabel').textContent = `Progreso mensual — ${doneMonth}/${totalMonth} (${pctMonth}%)`;
+  document.getElementById('monthlyBar').style.width = `${pctMonth}%`;
+
+  ensureActiveDayVisible();
+  const d = ACTIVE_DAY;
+  const isoDay = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const dayEvents = monthEvents.filter(e=>e.fecha===isoDay);
+  const totalDay = dayEvents.length;
+  const doneDay = dayEvents.filter(e=>String(e.estatus||'').toUpperCase()==='REALIZADA').length;
+  const pctDay = totalDay ? Math.round((doneDay/totalDay)*100) : 0;
+
+  document.getElementById('dailyLabel').textContent = formatDailyLabel(d)+':';
+  document.getElementById('dailyNums').textContent = `${doneDay}/${totalDay} realizadas (${pctDay}%)`;
+}
+
+/* ============================================================
+   EQUIPOS / INTEGRANTES (para el panel lateral)
+   ============================================================ */
+let OFFICIAL_TEAMS = [];
+const MEMBERS_BY_TEAM = new Map();
+const normTeam = (s)=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
+
+async function loadTeamsAndMembers() {
+  try{
+    const res=await fetch(CSV_URL_EQUIPOS+"&_ts="+Date.now(),{cache:"no-store"});
+    if(!res.ok) throw new Error("HTTP "+res.status);
+    const text=await res.text();
+    const parsed=Papa.parse(text,{header:true,skipEmptyLines:true,transformHeader:h=>h.replace(/^\uFEFF/,'').trim().toLowerCase()});
+    const rows=parsed.data||[];
+    OFFICIAL_TEAMS=[]; MEMBERS_BY_TEAM.clear();
+
+    rows.forEach(r=>{
+      const eq=(r.equipo||"").toString().trim();
+      if(!eq) return;
+      if(!OFFICIAL_TEAMS.includes(eq)) OFFICIAL_TEAMS.push(eq);
+      const key=normTeam(eq);
+      const item={nombre:(r.nombre||"").toString().trim(),telefono:(r.telefono||"").toString().trim(),dependencia:(r.dependencia||r.colonia||"").toString().trim()};
+      if(!MEMBERS_BY_TEAM.has(key)) MEMBERS_BY_TEAM.set(key,[]);
+      if(item.nombre||item.telefono||item.dependencia){ MEMBERS_BY_TEAM.get(key).push(item); }
+    });
+  }catch(e){
+    OFFICIAL_TEAMS=[]; MEMBERS_BY_TEAM.clear();
+  }
+}
+function fillEquipoSelectOptions(selectEl,currentValue){
+  if(!selectEl) return; const currentNorm=normTeam(currentValue||""); selectEl.innerHTML="";
+  const optEmpty=document.createElement('option'); optEmpty.value=""; optEmpty.textContent="— Selecciona un equipo —"; selectEl.appendChild(optEmpty);
+  OFFICIAL_TEAMS.forEach(eq=>{const o=document.createElement('option'); o.value=eq; o.textContent=eq; if(normTeam(eq)===currentNorm) o.selected=true; selectEl.appendChild(o);});
+}
+function renderMembersForEquipo(containerEl,equipoStr){
+  const listEl=containerEl.querySelector("#equipoMembersList"); if(!listEl) return;
+  const items=MEMBERS_BY_TEAM.get(normTeam(equipoStr||""))||[];
+  if(items.length===0){ listEl.innerHTML="— Sin integrantes capturados para este equipo —"; return; }
+  listEl.innerHTML=items.map(m=>{const tel=(m.telefono||"").replace(/\s+/g,'');return `• <strong>${m.nombre||"S/D"}</strong> — <a href="tel:${tel}" class="underline text-blue-600">${m.telefono||"S/TEL"}</a> — ${m.dependencia||"S/DEP"}`}).join("<br/>");
+}
+
+/* ============================================================
+   PANEL DEL EVENTO (incluye llamadas a líderes)
+   ============================================================ */
+function renderEventPanel(ev){
+  const ex=ev.extendedProps||{};
+  const idEvento=ex.id||"";
+  const equipoActual=ex.team||"";
+  const fechaISO=ex.fechaISO || (ev.start?ev.start.toISOString().slice(0,10):"");
+  const horaStr=ex.hora||"";
+
+  const container= document.getElementById('drawer')?.querySelector('.bd'); if(!container) return;
+
+  const leaders = (ex.leaders||[]).map(n=>n.trim()).filter(Boolean);
+
+  container.innerHTML = `
+    <div class="grid grid-cols-2 gap-3">
+      <div><div class="text-sm text-gray-500">ID</div><div class="font-semibold">${idEvento||"—"}</div></div>
+      <div><div class="text-sm text-gray-500">Fecha</div><input id="fldFecha" type="date" value="${fechaISO}" class="w-full p-2 border rounded-lg"></div>
+      <div><div class="text-sm text-gray-500">Hora</div><input id="fldHora" type="time" value="${horaStr||''}" class="w-full p-2 border rounded-lg"></div>
+      <div><div class="text-sm text-gray-500">Ubicación</div><a href="${ex.ubicacion||'#'}" target="_blank" class="text-blue-600 underline break-all">${ex.ubicacion||'—'}</a></div>
+      <div><div class="text-sm text-gray-500">Estatus</div>
+        <select id="fldEstatus" class="w-full p-2 border rounded-lg">
+          ${["PROGRAMADA","CONFIRMADA","REALIZADA"].map(s=>`<option value="${s}" ${String(ex.estatus||"").toUpperCase()===s?"selected":""}>${s}</option>`).join("")}
+        </select>
+      </div>
+      <div><div class="text-sm text-gray-500">Equipo</div><select id="fldEquipo" class="w-full p-2 border rounded-lg"></select></div>
+    </div>
+
+    <div class="mt-3"><div class="text-sm text-gray-500 mb-1">Nota</div>
+      <textarea id="fldNotas" rows="3" class="w-full p-2 border rounded-lg" placeholder="Notas...">${ex.nota||""}</textarea>
+    </div>
+
+    <div id="equipoMembersCard" class="mt-3 p-3 rounded-lg border border-gray-200 bg-gray-50">
+      <div class="font-semibold mb-2">Integrantes del equipo</div>
+      <div id="equipoMembersList" class="space-y-1 text-sm text-gray-700">—</div>
+    </div>
+
+    <div class="mt-4 flex flex-wrap gap-3 items-center">
+      <button id="btnSaveEvent" class="btn">💾 Guardar</button>
+      <button id="btnDuplicateEvent" class="btn">⧉ Duplicar…</button>
+      <span id="saveToast" class="text-sm text-gray-500"></span>
+    </div>
+
+    <div class="mt-6 p-3 rounded-lg border border-gray-200 bg-white">
+      <div class="font-semibold mb-2">Líderes del evento</div>
+      ${leaders.length===0 ? '<div class="text-sm text-gray-500">— Sin líderes capturados en este evento —</div>' :
+        `<div class="space-y-3" id="leadersList"></div>
+         <div class="mt-3 flex items-center gap-3">
+           <button id="btnSaveCalls" class="btn">📞 Guardar llamadas</button>
+           <span id="callsToast" class="text-sm text-gray-500"></span>
+         </div>`
+      }
+    </div>
+  `;
+
+  /* Equipo / integrantes */
+  const selEquipo=container.querySelector("#fldEquipo");
+  fillEquipoSelectOptions(selEquipo,equipoActual);
+  renderMembersForEquipo(container, selEquipo.value || equipoActual);
+  selEquipo.addEventListener('change',()=>renderMembersForEquipo(container, selEquipo.value));
+
+  /* Guardar evento */
+  const btn=container.querySelector("#btnSaveEvent");
+  const toast=container.querySelector("#saveToast");
+  const initial={Estatus:String(ex.estatus||"").toUpperCase(), Equipo:equipoActual, notas:ex.nota||"", fecha:fechaISO, hora:horaStr};
+  const changed=()=> String(container.querySelector("#fldEstatus").value).toUpperCase()!==initial.Estatus
+                || String(container.querySelector("#fldEquipo").value)!==initial.Equipo
+                || String(container.querySelector("#fldNotas").value)!==initial.notas
+                || String(container.querySelector("#fldFecha").value)!==initial.fecha
+                || String(container.querySelector("#fldHora").value)!==initial.hora;
+  const updateBtn=()=>{btn.disabled=!changed();btn.style.opacity=btn.disabled?.5:1;};
+  container.querySelectorAll('#fldEstatus,#fldEquipo,#fldNotas,#fldFecha,#fldHora').forEach(el=>el.addEventListener('input',updateBtn));
+  updateBtn();
+
+  btn.addEventListener('click', async()=>{
+    const id=idEvento;
+    const Estatus=container.querySelector("#fldEstatus").value;
+    const Equipo =container.querySelector("#fldEquipo").value;
+    const notas  =container.querySelector("#fldNotas").value;
+    const fecha  =container.querySelector("#fldFecha").value;
+    const hora   =container.querySelector("#fldHora").value;
+
+    if(!id){ alert('Falta ID del evento. No se puede guardar.'); return; }
+    if(!Equipo){ alert('Selecciona un equipo antes de guardar.'); return; }
+
+    toast.textContent="Guardando…"; btn.disabled=true;
+    try{
+      await saveEventFields({ id, Estatus, Equipo, notas, fecha, hora, action:"update" });
+      const evInCal = calendarInstance.getEvents().find(e => (e.extendedProps?.id === id));
+      if(evInCal){
+        evInCal.setExtendedProp("estatus", Estatus);
+        evInCal.setExtendedProp("team",    Equipo);
+        evInCal.setExtendedProp("nota",    notas);
+        evInCal.setExtendedProp("hora",    hora);
+        evInCal.setExtendedProp("fechaISO",fecha);
+        const start = hora ? `${fecha}T${hora}:00` : fecha;
+        evInCal.setStart(start);
+        evInCal.setAllDay(!hora);
+      }
+      updateMonthKpis();
+      toast.textContent="✅ Guardado";
+      updateBtn();
+    }catch(err){
+      console.error(err); toast.textContent="❌ Error al guardar";
+    }finally{
+      setTimeout(()=>toast.textContent="",2200); btn.disabled=false;
+    }
+  });
+
+  container.querySelector("#btnDuplicateEvent").addEventListener('click', async ()=>{
+    const nuevaFecha = prompt("Fecha destino (YYYY-MM-DD):", fechaISO || '');
+    if(!nuevaFecha) return;
+    const nuevaHora  = prompt("Hora destino (HH:MM) — opcional:", horaStr || '');
+    if(!idEvento){ alert("No hay ID de origen."); return; }
+    const Equipo =container.querySelector("#fldEquipo").value;
+    if(!Equipo){ alert('Selecciona un equipo antes de duplicar.'); return; }
+    try{
+      await saveEventFields({ id:idEvento, fecha:nuevaFecha, hora:nuevaHora||'', Equipo, action:"duplicate" });
+      calendarInstance.addEvent({
+        title: Equipo || 'Posada',
+        start: (nuevaHora?`${nuevaFecha}T${nuevaHora}:00`:nuevaFecha),
+        allDay: !nuevaHora,
+        backgroundColor: hexToRGBA('#6366f1',0.12),
+        borderColor: '#6366f1',
+        extendedProps:{ id:'tmp-'+Math.random().toString(36).slice(2), team:Equipo, hora:nuevaHora||'', fechaISO:nuevaFecha, estatus:"PROGRAMADA", categoria:"", colorHex:'#6366f1' }
+      });
+      updateMonthKpis();
+      alert("Solicitud de duplicado enviada.");
+    }catch(e){
+      alert("No se pudo duplicar.");
+    }
+  });
+
+  /* ====== LÍDERES (llamadas) ====== */
+  if(leaders.length){
+    const list = container.querySelector('#leadersList');
+    list.innerHTML = leaders.map(ln=>{
+      const k = normName(ln);
+      const r = ONE_BY_NAME.get(k);
+      const tel = r?.CELULAR ? telClean(r.CELULAR) : "";
+      const llamada = r?.LLAMADA_2025 ? 'checked' : '';
+      const nota = r?.LLAMADA_NOTA || "";
+      const ficha = r?.FICHA_URL || "";
+      const callId = r?.LLAMADA_ID || 0;
+      return `
+        <div class="border rounded-lg p-2">
+          <div class="flex items-center justify-between">
+            <div class="font-semibold">${ln}</div>
+            <div class="flex items-center gap-2">
+              <label class="text-sm inline-flex items-center gap-1">
+                <input type="checkbox" class="call-check" data-name="${ln}" data-id="${callId}" ${llamada}> Llamada
+              </label>
+              ${tel ? `<a class="underline text-blue-600 text-sm" href="tel:${tel}">${r.CELULAR}</a>` : `<span class="text-xs text-gray-400">S/TEL</span>`}
+              ${ficha ? `<button type="button" class="btn btn-ficha" data-ficha="${encodeURIComponent(ficha)}">📄 Ficha</button>`:``}
+            </div>
+          </div>
+          <textarea class="w-full border rounded-md mt-2 p-2 text-sm call-note" placeholder="Nota (opcional)" data-name="${ln}">${nota}</textarea>
+        </div>
+      `;
+    }).join('');
+
+    list.querySelectorAll('.btn-ficha').forEach(b=>{
+      b.addEventListener('click',()=>openFichaModal(decodeURIComponent(b.dataset.ficha||"")));
+    });
+
+    container.querySelector('#btnSaveCalls').addEventListener('click', async ()=>{
+      const toast=document.getElementById('callsToast');
+      const checks = Array.from(container.querySelectorAll('.call-check'));
+      const notes  = Array.from(container.querySelectorAll('.call-note')).reduce((acc,t)=>{ acc[normName(t.dataset.name)]=t.value||""; return acc; },{});
+      const items = checks.map(ch=>{
+        const name = ch.dataset.name;
+        const id   = parseInt(ch.dataset.id||"0")||0;
+        const rr   = ONE_BY_NAME.get(normName(name));
+        return {
+          id: id || (rr?.LLAMADA_ID||0),
+          nombre: name,
+          llamada: ch.checked ? "SI":"NO",
+          nota: notes[normName(name)]||"",
+          fecha: fmtDateTimeNow()
+        };
+      });
+      try{
+        toast.textContent="Guardando…";
+        await saveCallsBatch(items);
+        /* Refrescar estado local */
+        items.forEach(it=>{
+          const rr = ONE_BY_NAME.get(normName(it.nombre));
+          if(rr){ rr.LLAMADA_2025 = it.llamada==="SI"; rr.LLAMADA_FECHA = it.fecha; }
+        });
+        updateCallsKPIs();
+        toast.textContent="✅ Guardado";
+      }catch(e){
+        console.error(e); toast.textContent="❌ Error al guardar";
+      }finally{
+        setTimeout(()=>toast.textContent="",2200);
+      }
+    });
+  }
+}
+
+/* ============================================================
+   WEBAPP (Apps Script) — GUARDADOS
+   ============================================================ */
+/* ⚠️ Usa tu WebApp nuevo (versión 3 que compartiste) */
+const WEBAPP_URL = "https://script.google.com/macros/s/AKfycbw_vTOil7cHwtUSMTd4EGJSbyNdZl3Zt3_b7Jj522i4sqGPFIHKM2CwgY8KaJLmdP8/exec";
+
+async function saveEventFields(payload){
+  if(!payload?.id){ throw new Error("Falta id"); }
+  if(payload.action==="update" && !payload.Equipo){ throw new Error("Falta equipo"); }
+
+  const res = await fetch(WEBAPP_URL, {
+    method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(()=>({ok:false}));
+  if(!res.ok || !data.ok){ throw new Error("Error al guardar"); }
+}
+
+/* Llamadas por lote: [{id, nombre, llamada, nota, fecha}] */
+async function saveCallsBatch(items){
+  const res = await fetch(WEBAPP_URL, {
+    method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ action:"calls_batch", items })
+  });
+  const data = await res.json().catch(()=>({ok:false}));
+  if(!res.ok || !data.ok){ throw new Error(data.error||"Error al guardar llamadas"); }
+}
+
+/* ============================================================
+   RENDER KPI / TABLA
+   ============================================================ */
+const INSUMO_CATEGORIES=[
+  {name:"DULCES",emoji:"🍬",chartColor:"#EC4899"},
+  {name:"JUGUETES",emoji:"🎁",chartColor:"#3B82F6"},
+  {name:"COBIJAS",emoji:"🧸",chartColor:"#4F46E5"},
+  {name:"PIÑATAS",emoji:"🎊",chartColor:"#F97316"},
+  {name:"DESPENSAS",emoji:"🥫",chartColor:"#EAB308"},
+  {name:"SODAS",emoji:"🥤",chartColor:"#EF4444"},
+  {name:"PASTELES",emoji:"🎂",chartColor:"#A855F7"},
+  {name:"PLATOS",emoji:"🍽️",chartColor:"#06B6D4"},
+  {name:"SERVILLETAS",emoji:"🧻",chartColor:"#10B981"},
+  {name:"VASOS",emoji:"🥛",chartColor:"#84CC16"},
+  {name:"TENEDORES",emoji:"🍴",chartColor:"#C026D3"}
+];
+
+function renderInsumosKPIs(rows){
+  const totals={}; INSUMOS.forEach(i=>totals[i]=0);
+  rows.forEach(r=>INSUMOS.forEach(i=>{const v=parseInt(r[i]||0); if(!isNaN(v)) totals[i]+=v;}));
+  const container=document.getElementById("insumos-totals"); container.innerHTML="";
+  const cats=INSUMO_CATEGORIES.filter(c=>totals[c.name]>0);
+  container.className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-5 gap-4 mb-8";
+  cats.forEach(cat=>{
+    const insumo=cat.name, total=totals[insumo]||0, unidad=unidadDe(insumo);
+    const card=document.createElement('div'); card.className="kpi-card-new bg-white shadow-lg kpi-border-left"; card.style.borderLeftColor=cat.chartColor;
+    card.innerHTML=`<div class="flex items-center space-x-1"><span class="text-lg text-[#6b7280]">${cat.emoji}</span><span style="font-size:13px;letter-spacing:.5px" class="uppercase font-bold text-[#1f2937]">${insumo}</span></div>
+    <div class="flex items-end justify-start gap-1"><p style="font-size:28px;line-height:1.2" class="font-bold text-[#111827] mt-1">${total.toLocaleString('es-MX')}</p><span class="text-xs font-semibold text-gray-500 mb-2">${unidad.toUpperCase()}</span></div>`;
+    container.appendChild(card);
+  });
+  document.getElementById("total-beneficiaries").textContent=rows.length.toLocaleString('es-MX');
+}
+function showDetailsModal(data){
+  const modalDetails=document.getElementById('modal-details');
+  const list=INSUMOS.map(i=>{
+    const v=data[i]||0;if(v<=0)return'';
+    const c=INSUMO_CATEGORIES.find(x=>x.name===i)?.chartColor||'#4A90E2';
+    return `<li class="flex justify-between border-b border-gray-100 py-1"><span class="font-semibold">${i}:</span> <span style="color:${c};" class="font-bold">${v.toLocaleString()} ${unidadDe(i)}</span></li>`;
+  }).join('');
+  modalDetails.innerHTML = `
+    <div class="space-y-2">
+      <p><strong>Nombre:</strong> ${data["NOMBRE"]||'N/A'}</p>
+      <p><strong>Estructura:</strong> <span class="px-2 py-0.5 rounded-full text-xs font-semibold text-white bg-blue-700">${data["GRUPO"]||'N/A'}</span></p>
+      <p><strong>Posada 2024:</strong> ${data["POSADA_2024"]?'<span class="text-green-600 font-bold">SÍ</span>':'<span class="text-red-600 font-bold">NO</span>'}</p>
+    </div><hr class="my-3"/>
+    <div class="space-y-2"><p><strong>Calle:</strong> ${data["CALLE"]||'N/A'}</p><p><strong>Número de Domicilio:</strong> ${data["NUMERO DE DOMICILIO"]||'N/A'}</p><p><strong>Colonia:</strong> ${data["COLONIA"]||'N/A'}</p><p><strong>Celular:</strong> <a href="tel:${telClean(data["CELULAR"])}" class="underline text-blue-600">${data["CELULAR"]||'N/A'}</a></p></div>
+    <hr class="my-3"/><h4 class="font-bold text-md mb-2">Insumos Solicitados Específicos:</h4><ul class="list-none p-0 max-h-40 overflow-y-auto">${list||'<li>Sin insumos registrados</li>'}</ul>`;
+  openModal();
+}
+function renderTable(rows){
+  const tbody=document.getElementById("tableBody"); tbody.innerHTML="";
+  if(rows.length===0){tbody.innerHTML='<tr><td colspan="5" class="py-10 text-center text-gray-500">No hay datos.</td></tr>';return;}
+  rows.forEach(r=>{
+    const pos24=r["POSADA_2024"]?'<span class="text-xs font-semibold text-white bg-green-500 px-2 py-0.5 rounded-full">SÍ</span>':'<span class="text-xs font-semibold text-white bg-red-500 px-2 py-0.5 rounded-full">NO</span>';
+    const tr=document.createElement("tr"); tr.className="hover:bg-gray-100 transition duration-100";
+    tr.innerHTML=`<td class="px-4 md:px-6 py-3 text-sm font-semibold text-gray-900">${r["NOMBRE"]||'-'}</td>
+      <td class="px-4 md:px-6 py-3 text-sm text-gray-700">${r["GRUPO"]||'-'}</td>
+      <td class="px-4 md:px-6 py-3 text-sm text-gray-600">${r["COLONIA"]||'-'}</td>
+      <td class="px-4 md:px-6 py-3 text-sm text-center">${pos24}</td>
+      <td class="px-4 md:px-6 py-3 text-sm"><button onclick='showDetailsModal(${JSON.stringify(r)})' class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-1 px-3 rounded-full text-xs shadow-md">Ver detalles</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ============================================================
+   FILTROS
+   ============================================================ */
+function setLeaderFilter(leader){
+  CURRENT_LEADER_FILTER=leader;
+  CURRENT_LEADER_FILTER_CALENDAR=leader;
+  document.querySelectorAll('.leader-pill').forEach(p=>p.classList.remove('active'));
+  const act=document.querySelector(`.leader-pill[data-leader="${CSS.escape(leader)}"]`); if(act) act.classList.add('active');
+  applyFilters(); applyCalendarFilters(); refreshMapMarkers(); updateMonthKpis();
+}
+function applyFilters(){
+  const term=(document.getElementById("searchInput").value||"").toLowerCase().trim();
+  const sel=CURRENT_LEADER_FILTER;
+  VIEW_ROWS=ALL_ROWS.filter(r=>{
+    const okLeader=(sel==="all")||(canonicalCategory(r["GRUPO"])===canonicalCategory(sel));
+    const okTerm=!term||(r["NOMBRE"]||"").toLowerCase().includes(term);
+    return okLeader&&okTerm;
+  });
+  renderInsumosKPIs(VIEW_ROWS); renderTable(VIEW_ROWS); updateExecutiveMetrics(VIEW_ROWS);
+}
+function populateLeaderPills(rows){
+  const cont=document.getElementById("leader-pills-container");
+  const uniques=Array.from(new Set(rows.map(r=>r["GRUPO"]).filter(Boolean))).sort();
+  const allBtn=document.getElementById('filter-all'); cont.innerHTML=''; cont.appendChild(allBtn);
+  uniques.forEach(g=>{
+    const col=colorForLabel(g);
+    const b=document.createElement('button');
+    b.className="leader-pill px-4 py-2 rounded-full font-medium text-sm text-white hover:opacity-80";
+    b.style.backgroundColor=col; b.setAttribute('data-leader',g); b.textContent=g; b.onclick=()=>setLeaderFilter(g);
+    cont.appendChild(b);
+  });
+}
+
+/* ============================================================
+   CHARTS / NARRATIVA
+   ============================================================ */
+function updateCharts(rows, insumoTotals) {
+  const sorted = Object.entries(insumoTotals).sort(([,a],[,b]) => b - a).slice(0, 5);
+  const labels = sorted.map(([i]) => i);
+  const data = sorted.map(([,t]) => t);
+  const colors = labels.map(l => (INSUMO_CATEGORIES.find(c => c.name === l)?.chartColor) || '#94A3B8');
+
+  const donut = { labels, datasets: [{ data, backgroundColor: colors, hoverOffset: 4, borderWidth: 0 }] };
+  if (chartTopInsumos) { chartTopInsumos.data = donut; chartTopInsumos.update(); }
+  else {
+    chartTopInsumos = new Chart(document.getElementById('chartTopInsumos'), {
+      type: 'doughnut', data: donut,
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: 'black' } } }, cutout: '70%' }
+    });
+  }
+
+  const groupTotals = {};
+  rows.forEach(r => { let sum=0; INSUMOS.forEach(i => { sum += parseInt(r[i] || 0); }); const g=r["GRUPO"]; groupTotals[g]=(groupTotals[g]||0)+sum; });
+  const glabels = Object.keys(groupTotals).sort();
+  const gdata = glabels.map(l => groupTotals[l]);
+  const gcolors = glabels.map(l => colorForLabel(l));
+  const bar = { labels:glabels, datasets:[{ label:'Total de Paquetes Requeridos', data:gdata, backgroundColor:gcolors, borderRadius:4, borderWidth:0 }] };
+  if (chartInsumosByGroup) { chartInsumosByGroup.data = bar; chartInsumosByGroup.update(); }
+  else {
+    chartInsumosByGroup = new Chart(document.getElementById('chartInsumosByGroup'), {
+      type:'bar', data: bar,
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false } },
+        scales:{ y:{ beginAtZero:true, title:{ display:true, text:'Paquetes de Insumos', color:'black' }, grid:{ color:'#E5E7EB' }, ticks:{ color:'black' } },
+                x:{ ticks:{ autoSkip:true, maxRotation:45, minRotation:45, color:'black' }, grid:{ color:'#E5E7EB' } } }
+      }
+    });
+  }
+}
+function updateExecutiveMetrics(rows){
+  const insumoTotals={}, groupCounts={}; 
+  rows.forEach(r=>{const g=r["GRUPO"];groupCounts[g]=(groupCounts[g]||0)+1;INSUMOS.forEach(i=>{const v=parseInt(r[i]||0);if(!isNaN(v))insumoTotals[i]=(insumoTotals[i]||0)+v;});});
+  updateCharts(rows,insumoTotals);
+  const total=rows.length;const largest=Object.entries(groupCounts).sort(([,a],[,b])=>b-a)[0];
+  const largestText=largest?`<span class="font-extrabold text-blue-800">${largest[0]} (${largest[1]} solicitudes)</span>`:'N/A';
+  const sorted=Object.entries(insumoTotals).filter(([,c])=>c>0).sort(([,a],[,b])=>b-a);
+  const sumTxt=sorted.length?`Los insumos de mayor demanda son <span class="font-extrabold text-blue-800">${sorted.slice(0,2).map(([n])=>n).join(' y ')}</span>, mientras que los de menor demanda son <span class="font-extrabold text-blue-800">${sorted.slice(-2).map(([n])=>n).reverse().join(' y ')}</span>.`:'No se ha registrado demanda.';
+  document.getElementById("executive-narrative").innerHTML=`<p class="font-semibold text-base leading-relaxed">Se han registrado <span class="font-extrabold text-blue-800">${total}</span> solicitudes. El grupo con mayor concentración es ${largestText}. ${sumTxt}</p>`;
+  const cont=document.getElementById("progress-bar-container"); let html='';const sortedGroups=Object.entries(groupCounts).sort(([,a],[,b])=>b-a);
+  sortedGroups.forEach(([g,c])=>{const pct=total?(c/total)*100:0;const col=colorForLabel(g);html+=`<div class="h-full" style="width:${pct.toFixed(2)}%;background-color:${col}" title="${g}: ${c} (${pct.toFixed(1)}%)"></div>`;});
+  cont.innerHTML=`<h3 class="font-bold text-lg mb-4 text-gray-700">Distribución de Solicitudes por Estructura</h3><div class="flex h-6 w-full rounded-lg overflow-hidden bg-gray-200 shadow-inner mb-6">${html}</div>`;
+}
+
+/* ============================================================
+   SYNC CALENDARIO
+   ============================================================ */
+function applyCalendarFilters(){ if(calendarInstance){ calendarInstance.refetchEvents(); updateMonthKpis(); } }
+
+/* ============================================================
+   MAPA
+   ============================================================ */
+let map, clusterGroup, heatLayer, hullLayerGroup, userMarker, allMapPoints = [];
+function initMap(){
+  map = L.map('map').setView([28.635, -106.076], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'}).addTo(map);
+  clusterGroup = L.markerClusterGroup();
+  map.addLayer(clusterGroup);
+  hullLayerGroup = L.layerGroup().addTo(map);
+}
+function parseWeirdCoord(value, isLat){
+  if(value==null) return null;
+  const s = String(value).trim();
+  const n = Number(s);
+  if(!isNaN(n) && Math.abs(n) <= (isLat?90:180)) return n;
+  const sign = s.includes('-') ? -1 : 1;
+  const digits = s.replace(/[^\d]/g,'');
+  if(!digits) return null;
+  const k = isLat ? 2 : 3;
+  const num = Number(digits) / Math.pow(10, digits.length - k);
+  return sign * num;
+}
+function popupHTML(p){
+  return `
+    <div class="text-sm">
+      <div class="font-extrabold text-gray-800 mb-1" style="line-height:1.1">${p.nombre||'—'}</div>
+      <div class="grid grid-cols-3 gap-1 text-[12px]">
+        <div class="text-gray-500">ESTRUCTURA</div><div class="col-span-2 font-medium">${p.estructura||'—'}</div>
+        <div class="text-gray-500">TELÉFONO</div><div class="col-span-2"><a class="underline text-blue-600" href="tel:${telClean(p.telefono||'')}">${p.telefono||'—'}</a></div>
+        <div class="text-gray-500">ESTATUS 2025</div>
+        <div class="col-span-2 font-semibold">
+          ${isRealizada2025(p.estatus) ? '<span class="text-green-700 font-bold">REALIZADA</span>' : '<span class="text-red-600 font-bold">PENDIENTE</span>'}
+        </div>
+        <div class="text-gray-500">NOTA</div><div class="col-span-2">${p.nota||'—'}</div>
+      </div>
+      <div class="mt-2 text:[12px] text-gray-500">📍 ${p.lat?.toFixed(6)||'?'} , ${p.lng?.toFixed(6)||'?'}</div>
+    </div>`;
+}
+async function loadMapData(){
+  initMap();
+  const res = await fetch(CSV_URL_MAPA+"&_ts="+Date.now(),{cache:"no-store"});
+  if(!res.ok) throw new Error("HTTP "+res.status);
+  const text = await res.text();
+  const parsed = Papa.parse(text,{header:true,skipEmptyLines:true,transformHeader:h=>h.replace(/^\uFEFF/,'').trim().toUpperCase()});
+  const rows = parsed.data || [];
+
+  allMapPoints = rows.map(r=>{
+    const lat = parseWeirdCoord(r["LATITUD"], true);
+    const lng = parseWeirdCoord(r["LONGITUD"]||r["LONGUITUD"], false);
+    const estructura = (r["ESTRUCTU"]||r["ESTRUCTURA"]||"").toString().toUpperCase().trim();
+    const nombre = r["NOMBRE"]||"";
+    return {
+      id: r["ID"]||"", nombre, estructura,
+      telefono: r["TELEFONO"]||"", estatus: (r["ESTATUS"]||"").toString().toUpperCase().trim(),
+      nota: r["NOTA"]||"", lat, lng, colonia: (r["COLONIA"]||"").toString().toUpperCase().trim(),
+      equipo: (r["EQUIPO"]||"").toString().trim()
+    };
+  }).filter(p => typeof p.lat==="number" && typeof p.lng==="number" && !isNaN(p.lat) && !isNaN(p.lng));
+
+  refreshMapMarkers();
+  buildSearchIndex();
+}
+function refreshMapMarkers(){
+  if(!map) return;
+  clusterGroup.clearLayers();
+  hullLayerGroup.clearLayers();
+  if(heatLayer){ map.removeLayer(heatLayer); heatLayer=null; }
+
+  const sel = CURRENT_LEADER_FILTER;
+  const markers=[], heatPoints=[];
+  allMapPoints.forEach(p=>{
+    if(!(sel==='all' || canonicalCategory(p.estructura)===canonicalCategory(sel))) return;
+
+    const realizada = isRealizada2025(p.estatus);
+    const color = realizada ? '#16a34a' : '#dc2626';
+
+    const marker = L.circleMarker([p.lat, p.lng], {
+      radius:6,color,weight:2,fillColor:color,fillOpacity:0.85
+    }).bindPopup(popupHTML(p));
+
+    clusterGroup.addLayer(marker);
+    markers.push(marker);
+    heatPoints.push([p.lat,p.lng, realizada?0.6:0.3]);
+  });
+
+  heatLayer = L.heatLayer(heatPoints,{radius:25, blur:15, maxZoom:16, minOpacity:.3});
+
+  if(markers.length){
+    const g = L.featureGroup(markers);
+    try{ map.fitBounds(g.getBounds().pad(0.15), {animate:false}); }catch(_){}
+  }
+}
+function toggleHeat(){ if(!map || !heatLayer) return; if(map.hasLayer(heatLayer)) map.removeLayer(heatLayer); else map.addLayer(heatLayer); }
+function drawHulls(){
+  hullLayerGroup.clearLayers();
+  const keyField = allMapPoints.some(p=>p.equipo) ? 'equipo' : 'estructura';
+  const groups = {};
+  const sel = CURRENT_LEADER_FILTER;
+  allMapPoints.forEach(p=>{
+    if(!(sel==='all' || canonicalCategory(p.estructura)===canonicalCategory(sel))) return;
+    const k=(p[keyField]||'').toString().trim(); if(!k) return;
+    if(!groups[k]) groups[k]=[];
+    groups[k].push([p.lng,p.lat]);
+  });
+  Object.entries(groups).forEach(([k,coords])=>{
+    if(coords.length<3) return;
+    const fc = turf.featureCollection(coords.map(c=>turf.point(c)));
+    const hull = turf.convex(fc);
+    if(hull){
+      const col = '#6366f1';
+      const poly = L.geoJSON(hull,{style:{color:col,weight:2,fillColor:col,fillOpacity:0.06}});
+      poly.bindTooltip(`${keyField.toUpperCase()}: ${k}`,{sticky:true});
+      hullLayerGroup.addLayer(poly);
+    }
+  });
+}
+function centerOnMe(){
+  if(!navigator.geolocation){ alert('Geolocalización no disponible'); return; }
+  navigator.geolocation.getCurrentPosition(pos=>{
+    const {latitude, longitude} = pos.coords;
+    if(userMarker){ map.removeLayer(userMarker); }
+    userMarker = L.marker([latitude,longitude]).addTo(map).bindPopup('Estás aquí').openPopup();
+    map.setView([latitude,longitude], 13);
+  },()=>alert('No se pudo obtener tu ubicación'));
+}
+
+/* Autosuggest mapa */
+let searchIndex=[];
+function buildSearchIndex(){
+  searchIndex = allMapPoints.map(p=>({
+    label: `${(p.nombre||'').toUpperCase()} — ${(p.colonia||'')}`,
+    nombre:(p.nombre||'').toUpperCase(),
+    colonia:(p.colonia||'').toUpperCase(),
+    estructura:p.estructura,
+    lat:p.lat, lng:p.lng
+  }));
+}
+function filterSuggestions(q){
+  const qq = (q||'').toUpperCase().trim();
+  if(!qq) return [];
+  return searchIndex
+    .filter(x=> x.nombre.includes(qq) || x.colonia.includes(qq) || x.estructura.includes(qq))
+    .slice(0,20);
+}
+function renderSuggestions(items){
+  const box=document.getElementById('mapSuggestions');
+  if(items.length===0){ box.classList.add('hidden'); box.innerHTML=''; return; }
+  box.innerHTML = items.map(it=>`<div class="px-3 py-2 hover:bg-gray-100 cursor-pointer">${it.label}</div>`).join('');
+  box.classList.remove('hidden');
+  Array.from(box.children).forEach((el,idx)=>{
+    el.addEventListener('click', ()=>{
+      const it=items[idx]; map.setView([it.lat,it.lng], 15); box.classList.add('hidden');
+    });
+  });
+}
+
+/* ============================================================
+   EXPORTS
+   ============================================================ */
+function exportCSV(){
+  const headers = ["NOMBRE","GRUPO","COLONIA","POSADA_2024", ...INSUMOS];
+  const rows = VIEW_ROWS.map(r=>{
+    const base=[r.NOMBRE,r.GRUPO,r.COLONIA, r.POSADA_2024?'SI':'NO'];
+    const vals=INSUMOS.map(i=>r[i]||0);
+    return [...base,...vals];
+  });
+  const csv = [headers.join(','), ...rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(','))].join('\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='beneficiarios_filtrados.csv'; a.click();
+}
+function exportXLSX(){
+  const data = VIEW_ROWS.map(r=>{
+    const obj = { NOMBRE:r.NOMBRE, ESTRUCTURA:r.GRUPO, COLONIA:r.COLONIA, POSADA_2024:r.POSADA_2024?'SI':'NO' };
+    INSUMOS.forEach(i=>obj[i]=r[i]||0);
+    return obj;
+  });
+  const ws = XLSX.utils.json_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Beneficiarios');
+  XLSX.writeFile(wb, 'beneficiarios_filtrados.xlsx');
+}
+function pdfInsumosPorGrupo(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'pt', format:'a4'});
+  doc.setFont('helvetica',''); doc.setFontSize(14);
+  doc.text('Paquete de insumos por grupo', 40, 40);
+
+  const groups={};
+  VIEW_ROWS.forEach(r=>{
+    const g=r.GRUPO||'SIN GRUPO';
+    if(!groups[g]) groups[g]={};
+    INSUMOS.forEach(i=>{ groups[g][i]=(groups[g][i]||0)+(parseInt(r[i]||0)||0); });
+  });
+
+  let y=70;
+  Object.entries(groups).forEach(([g,tot])=>{
+    doc.setFontSize(12); doc.text(g, 40, y); y+=14;
+    doc.setFontSize(10);
+    INSUMOS.forEach(i=>{
+      if((tot[i]||0)>0){
+        doc.text(`• ${i}: ${tot[i].toLocaleString('es-MX')} ${unidadDe(i)}`, 48, y);
+        y+=12;
+      }
+    });
+    y+=8; if(y>770){ doc.addPage(); y=40; }
+  });
+
+  doc.save('insumos_por_grupo.pdf');
+}
+
+/* ============================================================
+   ASISTENCIA KPIs (sin "Base inicial")
+   ============================================================ */
+function renderAsistenciaKPIs(adultos, ninos, total) {
+  const wrap = document.getElementById('asistencia-kpis');
+  if(!wrap) return;
+  const pctA = total ? Math.round(adultos / total * 1000) / 10 : 0;
+  const pctN = total ? Math.round(ninos / total * 1000) / 10 : 0;
+
+  const card = (t, v, sub, color) => `
+    <div class="kpi-card-new bg-white shadow-lg kpi-border-left" style="border-left-color:${color}">
+      <p class="text-sm font-semibold text-gray-500">${t}</p>
+      <p class="text-3xl font-bold text-gray-900 mt-1">${Number(v).toLocaleString('es-MX')}</p>
+      ${sub ? `<p class="text-xs text-gray-500 mt-1">${sub}</p>` : ``}
+    </div>`;
+
+  wrap.innerHTML =
+    card('Asistencia Total 2025', total, null, '#1D4ED8') +
+    card('Adultos 2025', adultos, `${pctA}%`, '#10B981') +
+    card('Niños 2025', ninos, `${pctN}%`, '#EC4899');
+}
+function loadAsistencia2025(){
+  const TOTAL=28270, ADULTOS=11886, NINOS=16384;
+  renderAsistenciaKPIs(ADULTOS, NINOS, TOTAL);
+}
+
+/* ============================================================
+   FILTRO MENSUAL INSUMOS (General Nov-Dic-Ene)
+   ============================================================ */
+function computeGlobalInsumoTotals() {
+  const t = {}; INSUMOS.forEach(i => t[i] = 0);
+  (ALL_ROWS || []).forEach(r => { INSUMOS.forEach(i => { t[i] += (parseInt(r[i] || 0) || 0); }); });
+  return t;
+}
+function monthEventCounts() {
+  const map = {};
+  (ALL_CALENDAR_EVENTS_RAW || []).forEach(e => {
+    const k = (e.mes || '').trim(); if (!k) return; map[k] = (map[k] || 0) + 1;
+  });
+  return map;
+}
+function renderInsumosCardsFromTotals(totals) {
+  const container = document.getElementById('insumos-totals'); if (!container) return;
+  container.innerHTML = '';
+  INSUMO_CATEGORIES.forEach(cat => {
+    const insumo = cat.name, total = totals[insumo] || 0, unidad = unidadDe(insumo);
+    const card = document.createElement('div');
+    card.className = 'kpi-card-new bg-white shadow-lg kpi-border-left';
+    card.style.borderLeftColor = cat.chartColor;
+    card.innerHTML = `
+      <div class="flex items-center space-x-1">
+        <span class="text-lg text-[#6b7280]">${cat.emoji}</span>
+        <span style="font-size:13px;letter-spacing:.5px" class="uppercase font-bold text-[#1f2937]">${insumo}</span>
+      </div>
+      <div class="flex items-end justify-start gap-1">
+        <p style="font-size:28px;line-height:1.2" class="font-bold text-[#111827] mt-1">${total.toLocaleString('es-MX')}</p>
+        <span class="text-xs font-semibold text-gray-500 mb-2">${unidad.toUpperCase()}</span>
+      </div>`;
+    container.appendChild(card);
+  });
+}
+function renderInsumosForKey(key) {
+  const base = computeGlobalInsumoTotals();
+  const counts = monthEventCounts();
+  const totalEv = Object.values(counts).reduce((a,b)=>a+b,0);
+
+  if(key==='GENERAL'){
+    const target = ['2025-11','2025-12','2026-01'];
+    const kEv = target.reduce((acc,k)=>acc+(counts[k]||0),0);
+    if(!totalEv || !kEv){ const zeros={}; INSUMOS.forEach(i=>zeros[i]=0); renderInsumosCardsFromTotals(zeros); return; }
+    const ratio = kEv / totalEv; const scaled={}; INSUMOS.forEach(i=>scaled[i]=Math.round((base[i]||0)*ratio));
+    renderInsumosCardsFromTotals(scaled); return;
+  }
+  const monthEv = counts[key] || 0;
+  if (!totalEv || !monthEv) { const zeros={}; INSUMOS.forEach(i=>zeros[i]=0); renderInsumosCardsFromTotals(zeros); return; }
+  const ratio = monthEv / totalEv; const scaled = {}; INSUMOS.forEach(i => scaled[i] = Math.round((base[i] || 0) * ratio));
+  renderInsumosCardsFromTotals(scaled);
+}
+function setupInsumosMonthFilter() {
+  const sel = document.getElementById('insumosMonthSelect'); if (!sel) return;
+  const counts = monthEventCounts();
+  const months = Object.keys(counts).sort();
+  sel.innerHTML = '';
+  const optGen = document.createElement('option'); optGen.value='GENERAL';
+  optGen.textContent='General (Nov–Dic–Ene)'; sel.appendChild(optGen);
+  months.forEach(k=>{
+    const [y,m]=k.split('-');
+    const lab=new Date(Number(y), Number(m)-1, 1).toLocaleString('es-MX',{month:'long',year:'numeric'});
+    const opt=document.createElement('option'); opt.value=k; opt.textContent=lab.charAt(0).toUpperCase()+lab.slice(1); sel.appendChild(opt);
+  });
+  sel.onchange = () => renderInsumosForKey(sel.value);
+  sel.value = 'GENERAL'; renderInsumosForKey('GENERAL');
+}
+
+/* ============================================================
+   EVENT LISTENERS (UI)
+   ============================================================ */
+document.getElementById('btnPresent').onclick=()=>{ document.documentElement.classList.toggle('present'); };
+document.getElementById('btnToggleHeat').onclick=toggleHeat;
+document.getElementById('btnToggleHulls').onclick=drawHulls;
+document.getElementById('btnMyLocation').onclick=centerOnMe;
+document.getElementById('mapSearch').addEventListener('input', (e)=>{ renderSuggestions(filterSuggestions(e.target.value)); });
+document.getElementById('btnExportCSV').onclick=exportCSV;
+document.getElementById('btnExportXLSX').onclick=exportXLSX;
+document.getElementById('btnPDFInsumos').onclick=pdfInsumosPorGrupo;
+
+/* ============================================================
+   BOOTSTRAP
+   ============================================================ */
+document.addEventListener('DOMContentLoaded', async ()=>{ 
+  try{
+    document.getElementById("loading").classList.remove("hidden");
+    await loadTeamsAndMembers();
+    await loadPosada2024();
+    await loadCSV();
+    await loadCalendarData();
+    await loadMapData();
+    loadAsistencia2025();
+    setupInsumosMonthFilter();
+    setActiveDay(new Date());
+    updateMonthKpis();
+  }catch(e){
+    console.error(e);
+    document.getElementById("error-message").classList.remove("hidden");
+  }finally{
+    document.getElementById("loading").classList.add("hidden");
+  }
+});
+
+/* Compat */
+function initPosadas(){ /* intencionalmente vacío */ }
+</script>
+</body>
+</html>
